@@ -1,0 +1,14 @@
+{
+  "name": "ipl-fantasy-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer IPL Fantasy Tournament Simulator (No Authentication)",
+  "scripts": {
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "npm run start --prefix server"
+  }
+}
+

@@ -1,0 +1,247 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.08), transparent 70%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.12), transparent 70%);
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 dark:bg-zinc-700 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400 dark:bg-zinc-600;
+  }
+}
+
+.card {
+  @apply bg-white dark:bg-zinc-900/95 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)];
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-emerald-600/50 text-white font-semibold px-4 py-2 text-sm shadow-sm shadow-emerald-600/15 transition-all disabled:cursor-not-allowed;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800/90 hover:border-slate-300 dark:hover:border-zinc-600 active:scale-[0.99] text-slate-800 dark:text-zinc-100 font-medium px-4 py-2 text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.input {
+  @apply w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600;
+}
+
+/* ==================== Broadcast Highlights Animations ==================== */
+
+@keyframes sixBallArc {
+  0% { transform: translate(0, 14px) scale(0.85) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; }
+  55% { transform: translate(44px, -16px) scale(1.05) rotate(220deg); opacity: 1; }
+  100% { transform: translate(86px, -6px) scale(0.75) rotate(420deg); opacity: 0; }
+}
+
+@keyframes fourBallDrive {
+  0% { transform: translate(0, 0) scale(0.9) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; }
+  80% { transform: translate(78px, 0) scale(1) rotate(360deg); opacity: 1; }
+  100% { transform: translate(92px, 0) scale(0.8) rotate(420deg); opacity: 0; }
+}
+
+@keyframes boundaryRipple {
+  0% { transform: scale(0.4); opacity: 0.7; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+@keyframes wicketImpact {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  45% { transform: translateX(3px); }
+  70% { transform: translateX(-2px); }
+}
+
+@keyframes stumpShakeLeft {
+  0% { transform: rotate(0deg); }
+  30% { transform: rotate(-14deg) translateX(-1px); }
+  60% { transform: rotate(-8deg); }
+  100% { transform: rotate(-12deg); }
+}
+
+@keyframes stumpShakeMid {
+  0% { transform: rotate(0deg) translateY(0); }
+  35% { transform: rotate(6deg) translateY(-1px); }
+  70% { transform: rotate(-3deg); }
+  100% { transform: rotate(4deg); }
+}
+
+@keyframes stumpShakeRight {
+  0% { transform: rotate(0deg); }
+  30% { transform: rotate(15deg) translateX(1px); }
+  100% { transform: rotate(13deg); }
+}
+
+@keyframes bailPopLeft {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  50% { transform: translate(-6px, -9px) rotate(-45deg); opacity: 1; }
+  100% { transform: translate(-10px, -6px) rotate(-75deg); opacity: 0.65; }
+}
+
+@keyframes bailPopRight {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  50% { transform: translate(6px, -10px) rotate(45deg); opacity: 1; }
+  100% { transform: translate(10px, -7px) rotate(75deg); opacity: 0.65; }
+}
+
+@keyframes scorePop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.16); color: #059669; }
+  100% { transform: scale(1); }
+}
+
+@keyframes badgeHighlight {
+  0% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+  50% { transform: scale(1.06); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+@keyframes particlePop {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(var(--tx, 16px), var(--ty, -18px)) scale(0.3); opacity: 0; }
+}
+
+@keyframes confettiFall {
+  0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.9; }
+  100% { transform: translateY(150px) rotate(320deg); opacity: 0; }
+}
+
+.anim-six-ball {
+  animation: sixBallArc 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.anim-four-ball {
+  animation: fourBallDrive 0.65s ease-out forwards;
+}
+
+.anim-boundary-ripple {
+  animation: boundaryRipple 0.7s ease-out 0.3s forwards;
+}
+
+.anim-wicket-card {
+  animation: wicketImpact 0.35s ease-in-out;
+}
+
+.anim-stump-left {
+  transform-origin: 7px 26px;
+  animation: stumpShakeLeft 0.55s ease-out forwards;
+}
+
+.anim-stump-mid {
+  transform-origin: 14px 26px;
+  animation: stumpShakeMid 0.55s ease-out forwards;
+}
+
+.anim-stump-right {
+  transform-origin: 21px 26px;
+  animation: stumpShakeRight 0.55s ease-out forwards;
+}
+
+.anim-bail-left {
+  transform-origin: 10px 6px;
+  animation: bailPopLeft 0.65s ease-out forwards;
+}
+
+.anim-bail-right {
+  transform-origin: 18px 6px;
+  animation: bailPopRight 0.65s ease-out forwards;
+}
+
+.anim-score-pop {
+  display: inline-block;
+  animation: scorePop 0.45s ease-out;
+}
+
+.anim-badge-highlight {
+  animation: badgeHighlight 0.65s ease-out;
+}
+
+.anim-particle {
+  animation: particlePop 0.8s ease-out forwards;
+}
+
+.anim-confetti {
+  animation: confettiFall 2.1s ease-out forwards;
+}
+
+/* ==================== Live Auction Animations ==================== */
+
+@keyframes bidFlash {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); border-color: #10b981; }
+  100% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+}
+
+@keyframes floatPlus10L {
+  0% { opacity: 0; transform: translateY(6px) scale(0.9); }
+  25% { opacity: 1; transform: translateY(-2px) scale(1); }
+  100% { opacity: 0; transform: translateY(-22px) scale(0.95); }
+}
+
+@keyframes gavelStamp {
+  0% { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+  55% { opacity: 1; transform: scale(0.96) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-6deg); }
+}
+
+.anim-bid-flash {
+  animation: bidFlash 0.65s ease-out;
+}
+
+.anim-plus-10l {
+  animation: floatPlus10L 0.9s ease-out forwards;
+}
+
+.anim-gavel-stamp {
+  animation: gavelStamp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-bid-flash,
+  .anim-plus-10l,
+  .anim-gavel-stamp {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-six-ball,
+  .anim-four-ball,
+  .anim-boundary-ripple,
+  .anim-wicket-card,
+  .anim-stump-left,
+  .anim-stump-mid,
+  .anim-stump-right,
+  .anim-bail-left,
+  .anim-bail-right,
+  .anim-score-pop,
+  .anim-badge-highlight,
+  .anim-particle,
+  .anim-confetti {
+    animation: none !important;
+  }
+}
+
