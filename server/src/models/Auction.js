@@ -37,6 +37,27 @@ const chatMessageSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const tradeSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    fromParticipantId: { type: String, required: true },
+    fromDisplayName: { type: String, required: true },
+    fromTeamName: { type: String, default: '' },
+    toParticipantId: { type: String, required: true },
+    toDisplayName: { type: String, required: true },
+    toTeamName: { type: String, default: '' },
+    offerPlayerIds: { type: [String], default: [] },
+    offerPlayerNames: { type: [String], default: [] },
+    requestPlayerIds: { type: [String], default: [] },
+    requestPlayerNames: { type: [String], default: [] },
+    offerCash: { type: Number, default: 0 }, // Cr sent from -> to
+    requestCash: { type: Number, default: 0 }, // Cr sent to -> from
+    status: { type: String, enum: ['pending', 'accepted', 'rejected', 'cancelled'], default: 'pending' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const auctionSchema = new mongoose.Schema(
   {
     tournamentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tournament', required: true },
@@ -57,6 +78,7 @@ const auctionSchema = new mongoose.Schema(
     bidHistory: { type: [bidHistorySchema], default: [] },
     soldHistory: { type: [soldRecordSchema], default: [] },
     chatMessages: { type: [chatMessageSchema], default: [] },
+    trades: { type: [tradeSchema], default: [] },
   },
   { timestamps: true, collection: 'Auctions' }
 );

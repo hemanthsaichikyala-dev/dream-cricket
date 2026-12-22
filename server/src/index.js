@@ -56,9 +56,13 @@ async function bootstrap() {
   app.use('/api/matches', matchesRouter);
 
   server.listen(PORT, () => {
-    console.log(`[Server] IPL Fantasy Simulator API running on http://localhost:${PORT}`);
+    console.log(`[Server] Dream Cricket API running on http://localhost:${PORT}`);
   });
 }
+
+process.on('unhandledRejection', (err) => {
+  console.error('[UnhandledRejection]', err?.message || err);
+});
 
 bootstrap().catch((err) => {
   console.error('[Fatal]', err);

@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Moon,
   Sun,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useRoom } from '../hooks/useRoom.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -27,6 +28,7 @@ import { IplTeamLogo } from '../components/IplTeamLogo.jsx';
 import { PlayerCard } from '../components/PlayerCard.jsx';
 import { TeamCompositionBar } from '../components/TeamCompositionBar.jsx';
 import { GiphyStickerPicker, CRICKET_STICKERS } from '../components/GiphyStickerPicker.jsx';
+import { TradeDeskPanel } from '../components/TradeDeskPanel.jsx';
 import { ErrorBanner, LoadingSpinner } from '../components/UIStates.jsx';
 
 const QUICK_EMOJIS = ['🔥', '🏏', '😂', '👏', '😱', '💰', '⚡', '👑'];
@@ -398,7 +400,7 @@ export function AuctionDraftPage() {
         )}
 
         <ErrorBanner message={error} onDismiss={() => setError('')} />
-        <TeamCompositionBar players={myTeam?.players || []} budget={me?.remainingBudget} />
+        <TeamCompositionBar players={myTeam?.players || []} budget={me?.remainingBudget} maxPlayers={24} maxOverseas={8} />
 
         {/* Main 3-Column Auction Arena */}
         <div className="grid lg:grid-cols-12 gap-4 items-start">
@@ -624,7 +626,7 @@ export function AuctionDraftPage() {
                               )}
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              {p.displayName} · {count}/11 · OS {ovCount}/4
+                              {p.displayName} · {count}/24 · OS {ovCount}/8
                             </div>
                           </div>
                         </div>
@@ -667,8 +669,9 @@ export function AuctionDraftPage() {
           <div className="lg:col-span-5 card flex flex-col h-[600px] overflow-hidden">
             <div className="flex border-b border-slate-200 dark:border-zinc-800">
               {[
-                { id: 'chat', label: 'Auction Chat', icon: MessageSquare },
-                { id: 'log', label: `Sold Log (${auction?.soldHistory?.length || 0})`, icon: Gavel },
+                { id: 'chat', label: 'Chat', icon: MessageSquare },
+                { id: 'trades', label: `Trades (${(auction?.trades || []).filter((t) => t.status === 'pending').length})`, icon: ArrowLeftRight },
+                { id: 'log', label: `Sold (${auction?.soldHistory?.length || 0})`, icon: Gavel },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -813,6 +816,15 @@ export function AuctionDraftPage() {
                   </button>
                 </form>
               </>
+            ) : rightTab === 'trades' ? (
+              <TradeDeskPanel
+                roomCode={tournament.roomCode}
+                participants={participants}
+                teams={teams}
+                trades={auction?.trades || []}
+                myParticipantId={session.participantId}
+                onError={(msg) => setError(msg)}
+              />
             ) : (
               <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
                 {(auction?.soldHistory || []).length === 0 ? (

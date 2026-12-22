@@ -758,13 +758,13 @@ router.post('/:roomCode/auction/bid', async (req, res) => {
     const team = await FantasyTeam.findOne({ roomCode, participantId });
     if (!participant || !team) return res.status(404).json({ error: 'Participant not found.' });
 
-    if (team.players.length >= 11) {
-      return res.status(400).json({ error: 'Your squad is already full (11 players).' });
+    if (team.players.length >= 24) {
+      return res.status(400).json({ error: 'Your squad is already full (max 24 players).' });
     }
 
     const currentPlayer = await Player.findOne({ playerId: auction.currentPlayerId }).lean();
-    if (currentPlayer?.isOverseas && team.players.filter((p) => p.isOverseas).length >= 4) {
-      return res.status(400).json({ error: 'Overseas limit reached (max 4 overseas players).' });
+    if (currentPlayer?.isOverseas && team.players.filter((p) => p.isOverseas).length >= 8) {
+      return res.status(400).json({ error: 'Overseas squad limit reached (max 8 overseas in a 24-player squad).' });
     }
 
     // Bid increment is strictly 10 Lakhs (₹0.10 Cr)
@@ -798,6 +798,228 @@ router.post('/:roomCode/auction/bid', async (req, res) => {
     scheduleAutoSell(io, roomCode, timerSeconds);
     await emitRoomUpdate(req, roomCode);
     res.json({ auction, timerSeconds });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/tournaments/:roomCode/trades (Propose player-only, money-only, or player+money trade)
+router.post('/:roomCode/trades', async (req, res) => {
+  try {
+    const roomCode = cleanCode(req.params.roomCode);
+    const {
+      fromParticipantId,
+      toParticipantId,
+      offerPlayerIds = [],
+      requestPlayerIds = [],
+      offerCash = 0,
+      requestCash = 0,
+    } = req.body;
+
+    if (!fromParticipantId || !toParticipantId || fromParticipantId === toParticipantId) {
+      return res.status(400).json({ error: 'Select a valid team to trade with.' });
+    }
+
+    const cleanOfferCash = Math.max(0, Number(Number(offerCash || 0).toFixed(2)));
+    const cleanRequestCash = Math.max(0, Number(Number(requestCash || 0).toFixed(2)));
+    const cleanOfferIds = [...new Set(Array.isArray(offerPlayerIds) ? offerPlayerIds : [])];
+    const cleanRequestIds = [...new Set(Array.isArray(requestPlayerIds) ? requestPlayerIds : [])];
+
+    if (
+      cleanOfferIds.length === 0 &&
+      cleanRequestIds.length === 0 &&
+      cleanOfferCash === 0 &&
+      cleanRequestCash === 0
+    ) {
+      return res.status(400).json({ error: 'Add at least one player or cash amount to propose a trade.' });
+    }
+
+    const [auction, fromP, toP, fromTeam, toTeam] = await Promise.all([
+      Auction.findOne({ roomCode }),
+      TournamentParticipant.findOne({ roomCode, participantId: fromParticipantId }),
+      TournamentParticipant.findOne({ roomCode, participantId: toParticipantId }),
+      FantasyTeam.findOne({ roomCode, participantId: fromParticipantId }),
+      FantasyTeam.findOne({ roomCode, participantId: toParticipantId }),
+    ]);
+
+    if (!auction || !fromP || !toP || !fromTeam || !toTeam) {
+      return res.status(404).json({ error: 'Auction or teams not found.' });
+    }
+
+    const offerEntries = cleanOfferIds.map((id) => fromTeam.players.find((p) => p.playerId === id)).filter(Boolean);
+    const requestEntries = cleanRequestIds.map((id) => toTeam.players.find((p) => p.playerId === id)).filter(Boolean);
+
+    if (offerEntries.length !== cleanOfferIds.length) {
+      return res.status(400).json({ error: 'You can only offer players currently in your squad.' });
+    }
+    if (requestEntries.length !== cleanRequestIds.length) {
+      return res.status(400).json({ error: 'Requested players are not in the target team.' });
+    }
+    if (cleanOfferCash > fromP.remainingBudget) {
+      return res.status(400).json({ error: `Insufficient purse to offer ₹${cleanOfferCash.toFixed(2)} Cr.` });
+    }
+    if (cleanRequestCash > toP.remainingBudget) {
+      return res.status(400).json({ error: `${toP.teamName} only has ₹${toP.remainingBudget.toFixed(2)} Cr remaining.` });
+    }
+
+    const newFromCount = fromTeam.players.length - offerEntries.length + requestEntries.length;
+    const newToCount = toTeam.players.length - requestEntries.length + offerEntries.length;
+    if (newFromCount > 24 || newToCount > 24) {
+      return res.status(400).json({ error: 'Trade would exceed the 24-player squad limit.' });
+    }
+
+    const trade = {
+      id: uuidv4(),
+      fromParticipantId,
+      fromDisplayName: fromP.displayName,
+      fromTeamName: fromP.teamName,
+      toParticipantId,
+      toDisplayName: toP.displayName,
+      toTeamName: toP.teamName,
+      offerPlayerIds: cleanOfferIds,
+      offerPlayerNames: offerEntries.map((p) => p.name),
+      requestPlayerIds: cleanRequestIds,
+      requestPlayerNames: requestEntries.map((p) => p.name),
+      offerCash: cleanOfferCash,
+      requestCash: cleanRequestCash,
+      status: 'pending',
+      createdAt: new Date(),
+    };
+
+    auction.trades.unshift(trade);
+    if (auction.trades.length > 40) auction.trades = auction.trades.slice(0, 40);
+
+    const sysMsg = {
+      id: uuidv4(),
+      participantId: 'system',
+      displayName: 'Trade Desk',
+      teamName: '',
+      kind: 'system',
+      content: `TRADE OFFER: ${fromP.teamName} sent a proposal to ${toP.teamName}`,
+      timestamp: new Date(),
+    };
+    auction.chatMessages.push(sysMsg);
+    if (auction.chatMessages.length > 80) auction.chatMessages = auction.chatMessages.slice(-80);
+    await auction.save();
+
+    const io = req.app.get('io');
+    if (io) io.to(roomCode).emit('auction:chat:message', sysMsg);
+    await emitRoomUpdate(req, roomCode);
+    res.status(201).json({ trade });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/tournaments/:roomCode/trades/:tradeId/respond (accept / reject / cancel)
+router.post('/:roomCode/trades/:tradeId/respond', async (req, res) => {
+  try {
+    const roomCode = cleanCode(req.params.roomCode);
+    const { tradeId } = req.params;
+    const { participantId, action } = req.body;
+
+    if (!['accept', 'reject', 'cancel'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid trade action.' });
+    }
+
+    const auction = await Auction.findOne({ roomCode });
+    if (!auction) return res.status(404).json({ error: 'Auction not found.' });
+
+    const trade = auction.trades.find((t) => t.id === tradeId);
+    if (!trade || trade.status !== 'pending') {
+      return res.status(404).json({ error: 'Pending trade not found.' });
+    }
+
+    if (action === 'cancel') {
+      if (trade.fromParticipantId !== participantId) {
+        return res.status(403).json({ error: 'Only the sender can cancel this trade.' });
+      }
+      trade.status = 'cancelled';
+      await auction.save();
+      await emitRoomUpdate(req, roomCode);
+      return res.json({ trade });
+    }
+
+    if (trade.toParticipantId !== participantId) {
+      return res.status(403).json({ error: 'Only the receiving team can accept or reject this trade.' });
+    }
+
+    if (action === 'reject') {
+      trade.status = 'rejected';
+      await auction.save();
+      await emitRoomUpdate(req, roomCode);
+      return res.json({ trade });
+    }
+
+    // Execute trade atomically
+    const [fromP, toP, fromTeam, toTeam] = await Promise.all([
+      TournamentParticipant.findOne({ roomCode, participantId: trade.fromParticipantId }),
+      TournamentParticipant.findOne({ roomCode, participantId: trade.toParticipantId }),
+      FantasyTeam.findOne({ roomCode, participantId: trade.fromParticipantId }),
+      FantasyTeam.findOne({ roomCode, participantId: trade.toParticipantId }),
+    ]);
+
+    if (!fromP || !toP || !fromTeam || !toTeam) {
+      return res.status(404).json({ error: 'One of the teams no longer exists.' });
+    }
+
+    const offerEntries = trade.offerPlayerIds.map((id) => fromTeam.players.find((p) => p.playerId === id)).filter(Boolean);
+    const requestEntries = trade.requestPlayerIds.map((id) => toTeam.players.find((p) => p.playerId === id)).filter(Boolean);
+
+    if (offerEntries.length !== trade.offerPlayerIds.length || requestEntries.length !== trade.requestPlayerIds.length) {
+      trade.status = 'cancelled';
+      await auction.save();
+      return res.status(409).json({ error: 'Trade cancelled: one or more players are no longer in those squads.' });
+    }
+
+    const netFromCash = trade.requestCash - trade.offerCash;
+    const netToCash = trade.offerCash - trade.requestCash;
+    if (fromP.remainingBudget + netFromCash < 0 || toP.remainingBudget + netToCash < 0) {
+      return res.status(400).json({ error: 'Insufficient purse to complete this trade.' });
+    }
+
+    // Transfer cash
+    fromP.remainingBudget = Number((fromP.remainingBudget + netFromCash).toFixed(2));
+    toP.remainingBudget = Number((toP.remainingBudget + netToCash).toFixed(2));
+
+    // Swap players
+    const offerSet = new Set(trade.offerPlayerIds);
+    const requestSet = new Set(trade.requestPlayerIds);
+    fromTeam.players = [
+      ...fromTeam.players.filter((p) => !offerSet.has(p.playerId)),
+      ...requestEntries,
+    ];
+    toTeam.players = [
+      ...toTeam.players.filter((p) => !requestSet.has(p.playerId)),
+      ...offerEntries,
+    ];
+
+    // Update C/VC if traded away
+    if (offerSet.has(fromTeam.captainId)) fromTeam.captainId = fromTeam.players[0]?.playerId || null;
+    if (offerSet.has(fromTeam.viceCaptainId)) fromTeam.viceCaptainId = fromTeam.players[1]?.playerId || null;
+    if (requestSet.has(toTeam.captainId)) toTeam.captainId = toTeam.players[0]?.playerId || null;
+    if (requestSet.has(toTeam.viceCaptainId)) toTeam.viceCaptainId = toTeam.players[1]?.playerId || null;
+
+    await Promise.all([fromP.save(), toP.save(), fromTeam.save(), toTeam.save()]);
+
+    trade.status = 'accepted';
+    const sysMsg = {
+      id: uuidv4(),
+      participantId: 'system',
+      displayName: 'Trade Desk',
+      teamName: '',
+      kind: 'system',
+      content: `TRADE DONE! ${fromP.teamName} ↔ ${toP.teamName} completed!`,
+      timestamp: new Date(),
+    };
+    auction.chatMessages.push(sysMsg);
+    if (auction.chatMessages.length > 80) auction.chatMessages = auction.chatMessages.slice(-80);
+    await auction.save();
+
+    const io = req.app.get('io');
+    if (io) io.to(roomCode).emit('auction:chat:message', sysMsg);
+    await emitRoomUpdate(req, roomCode);
+    res.json({ trade });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

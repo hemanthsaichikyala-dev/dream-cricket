@@ -78,6 +78,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ participantId }),
     }),
+  proposeTrade: (roomCode, payload) =>
+    request(`/api/tournaments/${encodeURIComponent(roomCode)}/trades`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  respondTrade: (roomCode, tradeId, participantId, action) =>
+    request(`/api/tournaments/${encodeURIComponent(roomCode)}/trades/${tradeId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ participantId, action }),
+    }),
   autoFillTeams: (roomCode, participantId) =>
     request(`/api/tournaments/${encodeURIComponent(roomCode)}/auto-fill-teams`, {
       method: 'POST',

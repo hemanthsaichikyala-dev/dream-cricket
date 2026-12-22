@@ -1,6 +1,6 @@
 import React from 'react';
 
-export function TeamCompositionBar({ players = [], budget }) {
+export function TeamCompositionBar({ players = [], budget, maxPlayers = 11, maxOverseas = 4 }) {
   const total = players.length;
   const overseas = players.filter((p) => p.isOverseas).length;
   const bat = players.filter((p) => p.role === 'BAT').length;
@@ -15,11 +15,11 @@ export function TeamCompositionBar({ players = [], budget }) {
   return (
     <div className="card p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-center">
       <div>
-        <div className={`text-lg font-bold ${total === 11 ? 'text-emerald-600' : ''}`}>{total}/11</div>
+        <div className={`text-lg font-bold ${total >= 11 ? 'text-emerald-600' : ''}`}>{total}/{maxPlayers}</div>
         <div className="text-[11px] text-slate-500">Players</div>
       </div>
       <div>
-        <div className={`text-lg font-bold ${overseas > 4 ? 'text-red-600' : ''}`}>{overseas}/4</div>
+        <div className={`text-lg font-bold ${overseas > maxOverseas ? 'text-red-600' : ''}`}>{overseas}/{maxOverseas}</div>
         <div className="text-[11px] text-slate-500">Overseas</div>
       </div>
       <div>
