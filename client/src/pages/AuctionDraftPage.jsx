@@ -18,6 +18,7 @@ import {
   Moon,
   Sun,
   ArrowLeftRight,
+  ListOrdered,
 } from 'lucide-react';
 import { useRoom } from '../hooks/useRoom.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -50,7 +51,7 @@ export function AuctionDraftPage() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [showStickers, setShowStickers] = useState(false);
-  const chatEndRef = useRef(null);
+  const chatScrollRef = useRef(null);
 
   // Team inspector modal/accordion state (know your team & all rival teams + purse)
   const [expandedTeamId, setExpandedTeamId] = useState(null);
@@ -109,9 +110,10 @@ export function AuctionDraftPage() {
     lastBidKeyRef.current = key;
   }, [state?.auction?.currentPlayerId, state?.auction?.highestBidderId, state?.auction?.currentBid]);
 
+  // Scroll ONLY inside the chat container (never jumps the whole page/screen)
   useEffect(() => {
-    if (rightTab === 'chat') {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (rightTab === 'chat' && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
   }, [chatMessages, rightTab]);
 
@@ -522,11 +524,11 @@ export function AuctionDraftPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                       <button
                         onClick={() => placeBid(minBid)}
                         disabled={busy || isLeading || isPaused}
-                        className="btn-primary py-2.5 px-4 text-sm font-semibold"
+                        className="btn-primary py-3 sm:py-2.5 px-5 text-sm font-bold w-full sm:w-auto"
                       >
                         {isPaused
                           ? 'Paused'
@@ -538,7 +540,7 @@ export function AuctionDraftPage() {
                         <button
                           onClick={sellLot}
                           disabled={busy}
-                          className="btn-secondary border-emerald-600/50 text-emerald-700 dark:text-emerald-300"
+                          className="btn-secondary border-emerald-600/50 text-emerald-700 dark:text-emerald-300 w-full sm:w-auto"
                         >
                           {auction.highestBidderId ? 'Sold Now' : 'Unsold'}
                         </button>
@@ -665,24 +667,25 @@ export function AuctionDraftPage() {
             </div>
           </div>
 
-          {/* RIGHT: Chat + Emojis + Stickers / Sold Log */}
-          <div className="lg:col-span-5 card flex flex-col h-[600px] overflow-hidden">
-            <div className="flex border-b border-slate-200 dark:border-zinc-800">
+          {/* RIGHT: Chat / Trades / Bidding Order Queue / Sold Log */}
+          <div className="lg:col-span-5 card flex flex-col h-[460px] lg:h-[620px] overflow-hidden">
+            <div className="flex overflow-x-auto border-b border-slate-200 dark:border-zinc-800">
               {[
                 { id: 'chat', label: 'Chat', icon: MessageSquare },
+                { id: 'queue', label: 'Order', icon: ListOrdered },
                 { id: 'trades', label: `Trades (${(auction?.trades || []).filter((t) => t.status === 'pending').length})`, icon: ArrowLeftRight },
                 { id: 'log', label: `Sold (${auction?.soldHistory?.length || 0})`, icon: Gavel },
               ].map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setRightTab(tab.id)}
-                  className={`flex-1 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                  className={`flex-1 min-w-[74px] py-2.5 px-2 text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap border-b-2 transition-colors ${
                     rightTab === tab.id
                       ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20'
                       : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-zinc-200'
                   }`}
                 >
-                  <tab.icon className="w-3.5 h-3.5" />
+                  <tab.icon className="w-3.5 h-3.5 shrink-0" />
                   {tab.label}
                 </button>
               ))}
@@ -691,7 +694,7 @@ export function AuctionDraftPage() {
             {rightTab === 'chat' ? (
               <>
                 {/* Messages */}
-                <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+                <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-2.5 overscroll-contain">
                   {chatMessages.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center text-xs text-slate-400 gap-1">
                       <Smile className="w-5 h-5 opacity-50" />
@@ -757,7 +760,6 @@ export function AuctionDraftPage() {
                       );
                     })
                   )}
-                  <div ref={chatEndRef} />
                 </div>
 
                 {/* Quick Emoji Bar */}
@@ -816,6 +818,64 @@ export function AuctionDraftPage() {
                   </button>
                 </form>
               </>
+            ) : rightTab === 'queue' ? (
+              <div className="flex-1 overflow-y-auto p-3 space-y-1.5 overscroll-contain">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 pb-1.5 border-b border-slate-100 dark:border-zinc-800">
+                  <span className="font-semibold uppercase tracking-wide">Bidding Order Queue</span>
+                  <span className="font-mono">{auction?.playerPoolIds?.length || 0} players</span>
+                </div>
+                {(auction?.playerPoolIds || []).map((pid, idx) => {
+                  const pl = players.find((x) => x.playerId === pid);
+                  const isLive = idx === (auction?.currentIndex || 0);
+                  const isDone = idx < (auction?.currentIndex || 0);
+                  const ovr =
+                    tournament.ratingMode === 'recent'
+                      ? pl?.recentOverallRating ?? pl?.overallRating
+                      : pl?.overallRating;
+                  return (
+                    <div
+                      key={pid}
+                      className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs border ${
+                        isLive
+                          ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/35'
+                          : isDone
+                          ? 'border-transparent opacity-45'
+                          : 'border-slate-100 dark:border-zinc-800/80 bg-white dark:bg-zinc-950/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[10px] font-bold text-slate-400 w-7 shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate flex items-center gap-1.5">
+                            {pl?.name || pid}
+                            {isLive && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold uppercase">
+                                Live
+                              </span>
+                            )}
+                          </div>
+                          {pl && (
+                            <div className="text-[10px] text-slate-500">
+                              {pl.role} · {pl.iplTeam} · OVR {ovr}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        {isDone ? (
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase">Done</span>
+                        ) : (
+                          <span className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            {formatPrice(Math.min(pl?.basePrice || 2, maxBasePrice))}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             ) : rightTab === 'trades' ? (
               <TradeDeskPanel
                 roomCode={tournament.roomCode}
