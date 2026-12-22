@@ -4,7 +4,15 @@ async function request(path, options = {}) {
   const isForm = options.body instanceof FormData;
   const headers = isForm ? { ...options.headers } : { 'Content-Type': 'application/json', ...options.headers };
 
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  const doFetch = () => fetch(`${BASE}${path}`, { ...options, headers });
+  let res;
+  try {
+    res = await doFetch();
+  } catch {
+    // One brief retry for transient tunnel/network blips
+    await new Promise((r) => setTimeout(r, 800));
+    res = await doFetch();
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);

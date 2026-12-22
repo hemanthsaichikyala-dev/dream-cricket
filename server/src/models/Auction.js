@@ -80,7 +80,7 @@ const auctionSchema = new mongoose.Schema(
     chatMessages: { type: [chatMessageSchema], default: [] },
     trades: { type: [tradeSchema], default: [] },
   },
-  { timestamps: true, collection: 'Auctions' }
+  { timestamps: true, versionKey: false, collection: 'Auctions' }
 );
 
 export const Auction = mongoose.model('Auction', auctionSchema);
