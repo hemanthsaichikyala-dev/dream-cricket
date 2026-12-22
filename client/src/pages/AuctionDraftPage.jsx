@@ -24,7 +24,7 @@ import { useRoom } from '../hooks/useRoom.js';
 import { useTheme } from '../lib/theme.jsx';
 import { api } from '../lib/api.js';
 import { getSocket } from '../lib/socket.js';
-import { formatPrice } from '../lib/iplTeams.js';
+import { formatPrice, getBidIncrement, getBidIncrementLabel } from '../lib/iplTeams.js';
 import { IplTeamLogo } from '../components/IplTeamLogo.jsx';
 import { PlayerCard } from '../components/PlayerCard.jsx';
 import { TeamCompositionBar } from '../components/TeamCompositionBar.jsx';
@@ -200,9 +200,11 @@ export function AuctionDraftPage() {
   // ==================== AUCTION MODE ====================
   if (tournament.selectionMode === 'auction') {
     const currentPlayer = auction?.currentPlayer;
-    // Strict +10 Lakhs (₹0.10 Cr) increment
+    // Tiered increment (+10L below 3Cr, +20L from 3-5Cr, +25L at 5Cr+); backend calculates actual next bid
+    const inc = getBidIncrement(auction?.currentBid || 0);
+    const incLabel = getBidIncrementLabel(auction?.currentBid || 0);
     const minBid = auction?.highestBidderId
-      ? Number((auction.currentBid + 0.1).toFixed(2))
+      ? Number((auction.currentBid + inc).toFixed(2))
       : Number((auction?.currentBid || 2).toFixed(2));
     const timeLeftSec = Math.ceil(timeLeftMs / 1000);
     const activeMaxSeconds = auction?.highestBidderId ? timerSeconds : openingTimerSeconds;
@@ -210,16 +212,12 @@ export function AuctionDraftPage() {
     const isLeading = auction?.highestBidderId === session.participantId;
     const highestParticipant = participants.find((p) => p.participantId === auction?.highestBidderId);
 
-    const placeBid = async (amount) => {
-      setBusy(true);
+    // Zero-latency bidding: no client-side lock; backend serializes and calculates the exact next bid
+    const placeBid = () => {
       setError('');
-      try {
-        await api.auctionBid(tournament.roomCode, session.participantId, amount);
-      } catch (err) {
+      api.auctionBid(tournament.roomCode, session.participantId).catch((err) => {
         setError(err.message);
-      } finally {
-        setBusy(false);
-      }
+      });
     };
 
     const sellLot = async () => {
@@ -269,8 +267,8 @@ export function AuctionDraftPage() {
                 )}
               </h1>
               <p className="text-xs text-slate-500">
-                Room <span className="font-mono font-semibold">{tournament.roomCode}</span> · Increment{' '}
-                <strong className="text-emerald-600">+₹10L</strong> · Open{' '}
+                Room <span className="font-mono font-semibold">{tournament.roomCode}</span> · Inc{' '}
+                <strong className="text-emerald-600">+10L / +20L / +25L</strong> · Open{' '}
                 <strong>{openingTimerSeconds}s</strong> · Bid{' '}
                 <strong>{timerSeconds}s</strong>
               </p>
@@ -502,7 +500,7 @@ export function AuctionDraftPage() {
                   >
                     {bidPulseKey > 0 && auction.highestBidderId && (
                       <span className="absolute -top-2.5 left-4 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold anim-plus-10l pointer-events-none">
-                        +₹10L BID
+                        {incLabel} BID
                       </span>
                     )}
                     <div className="flex items-center gap-3">
@@ -526,14 +524,14 @@ export function AuctionDraftPage() {
 
                     <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                       <button
-                        onClick={() => placeBid(minBid)}
-                        disabled={busy || isLeading || isPaused}
-                        className="btn-primary py-3 sm:py-2.5 px-5 text-sm font-bold w-full sm:w-auto"
+                        onClick={placeBid}
+                        disabled={isPaused}
+                        className="btn-primary py-3 sm:py-2.5 px-5 text-sm font-bold w-full sm:w-auto active:scale-95 transition-transform"
                       >
                         {isPaused
                           ? 'Paused'
                           : auction.highestBidderId
-                          ? `Bid +10L (${formatPrice(minBid)})`
+                          ? `Bid ${incLabel} (${formatPrice(minBid)})`
                           : `Open (${formatPrice(minBid)})`}
                       </button>
                       {isHost && (

@@ -37,3 +37,15 @@ export function formatPriceDetailed(amountCr = 0) {
   if (lakhs === 0) return `₹${crores} Cr`;
   return `₹${crores}.${String(lakhs).padStart(2, '0')} Cr`;
 }
+
+// Tiered auction bid increments: <3 Cr -> +10L, 3-4.99 Cr -> +20L, >=5 Cr -> +25L
+export function getBidIncrement(currentBidCr = 0) {
+  const v = Number(currentBidCr) || 0;
+  if (v >= 5) return 0.25;
+  if (v >= 3) return 0.20;
+  return 0.10;
+}
+
+export function getBidIncrementLabel(currentBidCr = 0) {
+  return `+${Math.round(getBidIncrement(currentBidCr) * 100)}L`;
+}

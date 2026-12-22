@@ -23,6 +23,22 @@ import {
 
 const router = express.Router();
 const auctionTimers = new Map();
+const bidLocks = new Map();
+
+function getBidIncrement(currentBidCr = 0) {
+  const v = Number(currentBidCr) || 0;
+  if (v >= 5) return 0.25; // ₹25 Lakhs at ₹5 Cr+
+  if (v >= 3) return 0.20; // ₹20 Lakhs from ₹3 Cr to ₹4.99 Cr
+  return 0.10;             // ₹10 Lakhs below ₹3 Cr
+}
+
+async function withRoomBidLock(roomCode, fn) {
+  const code = cleanCode(roomCode);
+  const prev = bidLocks.get(code) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  bidLocks.set(code, next.catch(() => {}));
+  return next;
+}
 
 export function clearAuctionTimer(roomCode) {
   const code = cleanCode(roomCode);
@@ -750,64 +766,65 @@ router.post('/:roomCode/draft/pick', async (req, res) => {
   }
 });
 
-// POST /api/tournaments/:roomCode/auction/bid (+10 Lakhs = 0.1 Cr increment + 5s/10s auto-sell timer)
+// POST /api/tournaments/:roomCode/auction/bid (Backend calculates tiered increment: +10L / +20L / +25L)
 router.post('/:roomCode/auction/bid', async (req, res) => {
+  const roomCode = cleanCode(req.params.roomCode);
+  const { participantId } = req.body;
+
   try {
-    const roomCode = cleanCode(req.params.roomCode);
-    const { participantId, amount } = req.body;
-    const tournament = await Tournament.findOne({ roomCode });
-    const auction = await Auction.findOne({ roomCode });
-    if (!tournament || !auction || auction.status === 'idle' || auction.status === 'completed' || !auction.currentPlayerId) {
-      return res.status(400).json({ error: 'Auction is not live right now.' });
-    }
-    if (auction.status === 'paused') {
-      return res.status(400).json({ error: 'Auction is currently paused by the host.' });
-    }
+    const result = await withRoomBidLock(roomCode, async () => {
+      const tournament = await Tournament.findOne({ roomCode });
+      const auction = await Auction.findOne({ roomCode });
+      if (!tournament || !auction || auction.status === 'idle' || auction.status === 'completed' || !auction.currentPlayerId) {
+        return { status: 400, error: 'Auction is not live right now.' };
+      }
+      if (auction.status === 'paused') {
+        return { status: 400, error: 'Auction is currently paused by the host.' };
+      }
 
-    const participant = await TournamentParticipant.findOne({ roomCode, participantId });
-    const team = await FantasyTeam.findOne({ roomCode, participantId });
-    if (!participant || !team) return res.status(404).json({ error: 'Participant not found.' });
+      const participant = await TournamentParticipant.findOne({ roomCode, participantId });
+      const team = await FantasyTeam.findOne({ roomCode, participantId });
+      if (!participant || !team) return { status: 404, error: 'Participant not found.' };
 
-    if (team.players.length >= 24) {
-      return res.status(400).json({ error: 'Your squad is already full (max 24 players).' });
-    }
+      if (team.players.length >= 24) {
+        return { status: 400, error: 'Your squad is already full (max 24 players).' };
+      }
 
-    const currentPlayer = await Player.findOne({ playerId: auction.currentPlayerId }).lean();
-    if (currentPlayer?.isOverseas && team.players.filter((p) => p.isOverseas).length >= 8) {
-      return res.status(400).json({ error: 'Overseas squad limit reached (max 8 overseas in a 24-player squad).' });
-    }
+      const currentPlayer = await Player.findOne({ playerId: auction.currentPlayerId }).lean();
+      if (currentPlayer?.isOverseas && team.players.filter((p) => p.isOverseas).length >= 8) {
+        return { status: 400, error: 'Overseas squad limit reached (max 8 overseas in a 24-player squad).' };
+      }
 
-    // Bid increment is strictly 10 Lakhs (₹0.10 Cr)
-    const minNext = auction.highestBidderId
-      ? Number((auction.currentBid + 0.1).toFixed(2))
-      : Number(auction.currentBid.toFixed(2));
-    const bidAmount = Number((amount !== undefined ? Number(amount) : minNext).toFixed(2));
+      // Always calculate the next bid on the backend so rapid back-to-back taps never collide
+      const increment = auction.highestBidderId ? getBidIncrement(auction.currentBid) : 0;
+      const bidAmount = Number((auction.currentBid + increment).toFixed(2));
 
-    if (bidAmount < minNext) {
-      return res.status(400).json({ error: `Minimum valid bid is ₹${minNext.toFixed(2)} Cr (+10L).` });
-    }
-    if (bidAmount > participant.remainingBudget) {
-      return res.status(400).json({ error: `Insufficient budget (remaining ₹${participant.remainingBudget.toFixed(2)} Cr).` });
-    }
+      if (bidAmount > participant.remainingBudget) {
+        return { status: 400, error: `Insufficient budget (remaining ₹${participant.remainingBudget.toFixed(2)} Cr).` };
+      }
 
-    const timerSeconds = tournament.auctionTimerSeconds === 5 ? 5 : 10;
-    auction.currentBid = bidAmount;
-    auction.highestBidderId = participantId;
-    auction.highestBidderName = participant.displayName;
-    auction.timerEndsAt = new Date(Date.now() + timerSeconds * 1000);
-    auction.bidHistory.unshift({
-      participantId,
-      displayName: participant.displayName,
-      amount: bidAmount,
-      timestamp: new Date(),
+      const timerSeconds = tournament.auctionTimerSeconds === 5 ? 5 : 10;
+      auction.currentBid = bidAmount;
+      auction.highestBidderId = participantId;
+      auction.highestBidderName = participant.displayName;
+      auction.timerEndsAt = new Date(Date.now() + timerSeconds * 1000);
+      auction.bidHistory.unshift({
+        participantId,
+        displayName: participant.displayName,
+        amount: bidAmount,
+        timestamp: new Date(),
+      });
+      if (auction.bidHistory.length > 20) auction.bidHistory = auction.bidHistory.slice(0, 20);
+      await auction.save();
+
+      const io = req.app.get('io');
+      scheduleAutoSell(io, roomCode, timerSeconds);
+      await emitRoomUpdate(req, roomCode);
+      return { status: 200, data: { auction, timerSeconds, increment, bidAmount } };
     });
-    if (auction.bidHistory.length > 20) auction.bidHistory = auction.bidHistory.slice(0, 20);
-    await auction.save();
 
-    const io = req.app.get('io');
-    scheduleAutoSell(io, roomCode, timerSeconds);
-    await emitRoomUpdate(req, roomCode);
-    res.json({ auction, timerSeconds });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json(result.data);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
