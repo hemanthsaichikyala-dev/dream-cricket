@@ -303,14 +303,9 @@ export function AuctionDraftPage() {
               My Team
             </Link>
             {isHost && (
-              <>
-                <button onClick={handleAutoFill} disabled={busy} className="btn-secondary text-xs">
-                  <Sparkles className="w-3.5 h-3.5" /> Auto-Fill Rest
-                </button>
-                <button onClick={handleStartLeague} disabled={busy} className="btn-primary text-xs">
-                  Start League <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </>
+              <button onClick={handleStartLeague} disabled={busy} className="btn-primary text-xs">
+                Start League <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
         </div>
@@ -491,15 +486,19 @@ export function AuctionDraftPage() {
 
                   <PlayerCard player={currentPlayer} ratingMode={tournament.ratingMode} />
 
-                  {/* Bid Action Panel */}
-                  <div
-                    key={bidPulseKey}
-                    className={`relative rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                      bidPulseKey > 0 && auction.highestBidderId ? 'anim-bid-flash' : ''
-                    }`}
-                  >
+                  {/* Bid Action Panel (NO key on parent so the Bid button never remounts during rapid clicks!) */}
+                  <div className="relative rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     {bidPulseKey > 0 && auction.highestBidderId && (
-                      <span className="absolute -top-2.5 left-4 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold anim-plus-10l pointer-events-none">
+                      <div
+                        key={`flash-${bidPulseKey}`}
+                        className="absolute inset-0 rounded-xl pointer-events-none anim-bid-flash border border-emerald-500/0"
+                      />
+                    )}
+                    {bidPulseKey > 0 && auction.highestBidderId && (
+                      <span
+                        key={`pill-${bidPulseKey}`}
+                        className="absolute -top-2.5 left-4 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold anim-plus-10l pointer-events-none"
+                      >
                         {incLabel} BID
                       </span>
                     )}
@@ -508,6 +507,7 @@ export function AuctionDraftPage() {
                       <div>
                         <div className="text-[11px] uppercase tracking-wide text-slate-500">Current Bid</div>
                         <div
+                          key={`price-${bidPulseKey}`}
                           className={`text-3xl font-bold text-emerald-600 font-mono ${
                             bidPulseKey > 0 && auction.highestBidderId ? 'anim-score-pop' : ''
                           }`}
