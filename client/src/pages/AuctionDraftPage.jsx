@@ -534,15 +534,6 @@ export function AuctionDraftPage() {
                           ? `Bid ${incLabel} (${formatPrice(minBid)})`
                           : `Open (${formatPrice(minBid)})`}
                       </button>
-                      {isHost && (
-                        <button
-                          onClick={sellLot}
-                          disabled={busy}
-                          className="btn-secondary border-emerald-600/50 text-emerald-700 dark:text-emerald-300 w-full sm:w-auto"
-                        >
-                          {auction.highestBidderId ? 'Sold Now' : 'Unsold'}
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -955,14 +946,9 @@ export function AuctionDraftPage() {
         <div className="flex flex-wrap gap-2">
           <Link to={`/room/${tournament.roomCode}/team`} className="btn-secondary">My Team</Link>
           {isHost && (
-            <>
-              <button onClick={handleAutoFill} disabled={busy} className="btn-secondary">
-                <Sparkles className="w-4 h-4" /> Auto-Fill Rest
-              </button>
-              <button onClick={handleStartLeague} disabled={busy} className="btn-primary">
-                Start League <ArrowRight className="w-4 h-4" />
-              </button>
-            </>
+            <button onClick={handleStartLeague} disabled={busy} className="btn-primary">
+              Start League <ArrowRight className="w-4 h-4" />
+            </button>
           )}
         </div>
       </div>
