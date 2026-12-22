@@ -2,7 +2,9 @@ const BASE = import.meta.env.VITE_API_URL || '';
 
 async function request(path, options = {}) {
   const isForm = options.body instanceof FormData;
-  const headers = isForm ? { ...options.headers } : { 'Content-Type': 'application/json', ...options.headers };
+  const headers = isForm
+    ? { 'ngrok-skip-browser-warning': 'true', ...options.headers }
+    : { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true', ...options.headers };
 
   const doFetch = () => fetch(`${BASE}${path}`, { ...options, headers });
   let res;

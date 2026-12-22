@@ -6,7 +6,11 @@ let socket = null;
 
 export function getSocket() {
   if (!socket) {
-    socket = io(URL, { autoConnect: true, transports: ['websocket', 'polling'] });
+    socket = io(URL, {
+      autoConnect: true,
+      transports: ['websocket', 'polling'],
+      extraHeaders: { 'ngrok-skip-browser-warning': 'true' },
+    });
   }
   return socket;
 }
