@@ -7,9 +7,10 @@ import { connectDatabase } from './config/db.js';
 import { Player } from './models/Player.js';
 import { buildDemoPlayers } from './data/demoPlayers.js';
 import playersRouter from './routes/players.js';
-import tournamentsRouter from './routes/tournaments.js';
+import tournamentsRouter, { clearAuctionTimer } from './routes/tournaments.js';
 import matchesRouter from './routes/matches.js';
 import { registerSocketHandlers } from './sockets/socketHandler.js';
+import { startInactiveRoomCleanup } from './utils/roomCleanup.js';
 
 const PORT = Number(process.env.PORT) || 4000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
@@ -46,6 +47,7 @@ async function bootstrap() {
   });
   app.set('io', io);
   registerSocketHandlers(io);
+  startInactiveRoomCleanup(io, clearAuctionTimer);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'ipl-fantasy-simulator', timestamp: new Date().toISOString() });

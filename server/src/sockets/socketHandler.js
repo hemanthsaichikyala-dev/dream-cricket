@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { TournamentParticipant } from '../models/TournamentParticipant.js';
 import { Auction } from '../models/Auction.js';
 import { getRoomState } from '../routes/tournaments.js';
+import { touchRoomActivity } from '../utils/roomCleanup.js';
 
 export function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
@@ -18,6 +19,7 @@ export function registerSocketHandlers(io) {
           { $set: { isConnected: true, socketId: socket.id } }
         );
       }
+      touchRoomActivity(code).catch(() => {});
 
       const state = await getRoomState(code);
       if (state) {
@@ -63,6 +65,7 @@ export function registerSocketHandlers(io) {
         }
       );
 
+      touchRoomActivity(code).catch(() => {});
       io.to(code).emit('auction:chat:message', msg);
     });
 

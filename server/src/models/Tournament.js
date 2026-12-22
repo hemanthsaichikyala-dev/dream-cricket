@@ -38,6 +38,7 @@ const tournamentSchema = new mongoose.Schema(
     draftDirection: { type: Number, default: 1 }, // 1 forward, -1 reverse (snake draft)
     championParticipantId: { type: String, default: null },
     championTeamName: { type: String, default: null },
+    lastActivityAt: { type: Date, default: Date.now, index: true },
   },
   { timestamps: true, collection: 'Tournaments' }
 );

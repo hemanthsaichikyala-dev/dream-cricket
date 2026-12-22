@@ -11,6 +11,7 @@ import { Scorecard } from '../models/Scorecard.js';
 import { TournamentStanding } from '../models/TournamentStanding.js';
 import { IPL_TEAMS, isValidIplTeamName } from '../data/iplTeams.js';
 import { generateUniqueRoomCode } from '../utils/roomCode.js';
+import { touchRoomActivity } from '../utils/roomCleanup.js';
 import { validateFantasyTeam } from '../utils/teamValidator.js';
 import { simulateT20Match } from '../engine/simulationEngine.js';
 import {
@@ -23,7 +24,7 @@ import {
 const router = express.Router();
 const auctionTimers = new Map();
 
-function clearAuctionTimer(roomCode) {
+export function clearAuctionTimer(roomCode) {
   const code = cleanCode(roomCode);
   const existing = auctionTimers.get(code);
   if (existing) {
@@ -434,6 +435,15 @@ router.get('/:roomCode', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// Keep lastActivityAt fresh on every room action so active rooms are never auto-deleted
+router.use('/:roomCode', (req, _res, next) => {
+  const code = cleanCode(req.params.roomCode);
+  if (code && code !== 'JOIN' && req.method !== 'DELETE') {
+    touchRoomActivity(code).catch(() => {});
+  }
+  next();
 });
 
 // DELETE /api/tournaments/:roomCode (Host disbands the room and notifies all participants)
