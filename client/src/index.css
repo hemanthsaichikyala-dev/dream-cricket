@@ -219,10 +219,53 @@
   animation: gavelStamp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes lotEnter {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes timerUrgent {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.7); }
+  50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); border-color: rgba(239, 68, 68, 1); }
+}
+
+@keyframes gavelSwing {
+  0% { transform: rotate(-28deg) scale(0.8); opacity: 0; }
+  45% { transform: rotate(10deg) scale(1.12); opacity: 1; }
+  70% { transform: rotate(-8deg) scale(1); }
+  100% { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes soldBurst {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(var(--tx, 20px), var(--ty, -30px)) rotate(220deg) scale(0.4); opacity: 0; }
+}
+
+.anim-lot-enter {
+  animation: lotEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-timer-urgent {
+  animation: timerUrgent 0.75s ease-in-out infinite;
+}
+
+.anim-gavel-swing {
+  animation: gavelSwing 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-sold-burst {
+  animation: soldBurst 1.1s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-bid-flash,
   .anim-plus-10l,
-  .anim-gavel-stamp {
+  .anim-gavel-stamp,
+  .anim-lot-enter,
+  .anim-timer-urgent,
+  .anim-gavel-swing,
+  .anim-sold-burst {
     animation: none !important;
   }
 }
