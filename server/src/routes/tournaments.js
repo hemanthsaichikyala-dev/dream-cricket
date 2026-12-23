@@ -49,120 +49,135 @@ export function clearAuctionTimer(roomCode) {
   }
 }
 
-async function finalizeAuctionLot(io, roomCode) {
+async function finalizeAuctionLot(io, roomCode, expectedPlayerId = null, expectedEndsAtMs = null) {
   const code = cleanCode(roomCode);
-  clearAuctionTimer(code);
 
-  const tournament = await Tournament.findOne({ roomCode: code });
-  const auction = await Auction.findOne({ roomCode: code });
-  if (!tournament || !auction || auction.status !== 'live' || !auction.currentPlayerId) return null;
+  return withRoomBidLock(code, async () => {
+    const tournament = await Tournament.findOne({ roomCode: code });
+    const auction = await Auction.findOne({ roomCode: code });
+    if (!tournament || !auction || auction.status !== 'live' || !auction.currentPlayerId) return null;
 
-  const currentPlayer = await Player.findOne({ playerId: auction.currentPlayerId }).lean();
-  let systemText = '';
-  let soldEvent = null;
-
-  if (currentPlayer) {
-    if (auction.highestBidderId) {
-      const winner = await TournamentParticipant.findOne({ roomCode: code, participantId: auction.highestBidderId });
-      const team = await FantasyTeam.findOne({ roomCode: code, participantId: auction.highestBidderId });
-      if (winner && team) {
-        winner.remainingBudget = Number((winner.remainingBudget - auction.currentBid).toFixed(2));
-        await winner.save();
-
-        team.players.push(buildSquadEntry(currentPlayer, tournament.ratingMode, auction.currentBid, team.players.length + 1));
-        if (!team.captainId) team.captainId = currentPlayer.playerId;
-        else if (!team.viceCaptainId && team.captainId !== currentPlayer.playerId) team.viceCaptainId = currentPlayer.playerId;
-
-        const validation = validateFantasyTeam({
-          players: team.players,
-          captainId: team.captainId,
-          viceCaptainId: team.viceCaptainId,
-        });
-        team.isValid = validation.isValid;
-        team.validationErrors = validation.errors;
-        await team.save();
+    // Guard against stale timers: abort if lot changed or timer was extended by a new bid!
+    if (expectedPlayerId && auction.currentPlayerId !== expectedPlayerId) return null;
+    if (expectedEndsAtMs !== null) {
+      const actualEndsMs = auction.timerEndsAt ? new Date(auction.timerEndsAt).getTime() : 0;
+      if (!actualEndsMs || Math.abs(actualEndsMs - expectedEndsAtMs) > 500 || Date.now() < actualEndsMs - 250) {
+        return null;
       }
-      soldEvent = {
-        playerId: currentPlayer.playerId,
-        playerName: currentPlayer.name,
-        role: currentPlayer.role,
-        winnerParticipantId: auction.highestBidderId,
-        winnerName: auction.highestBidderName,
-        winnerTeamName: winner?.teamName || '',
-        amount: auction.currentBid,
-        status: 'sold',
-      };
-      auction.soldHistory.unshift(soldEvent);
-      systemText = `SOLD! ${currentPlayer.name} → ${winner?.teamName || auction.highestBidderName} for ₹${auction.currentBid.toFixed(2)} Cr`;
-    } else {
-      soldEvent = {
-        playerId: currentPlayer.playerId,
-        playerName: currentPlayer.name,
-        role: currentPlayer.role,
-        status: 'unsold',
-        amount: 0,
-      };
-      auction.soldHistory.unshift(soldEvent);
-      systemText = `UNSOLD: ${currentPlayer.name}`;
     }
-  }
 
-  if (systemText) {
-    const sysMsg = {
-      id: uuidv4(),
-      participantId: 'system',
-      displayName: 'Auctioneer',
-      teamName: '',
-      kind: 'system',
-      content: systemText,
-      timestamp: new Date(),
-    };
-    auction.chatMessages.push(sysMsg);
-    if (auction.chatMessages.length > 80) auction.chatMessages = auction.chatMessages.slice(-80);
-    if (io) io.to(code).emit('auction:chat:message', sysMsg);
-  }
+    clearAuctionTimer(code);
 
-  // Advance to next player
-  auction.currentIndex += 1;
-  auction.bidHistory = [];
-  auction.highestBidderId = null;
-  auction.highestBidderName = null;
-  auction.timerEndsAt = null;
+    const currentPlayer = await Player.findOne({ playerId: auction.currentPlayerId }).lean();
+    let systemText = '';
+    let soldEvent = null;
 
-  if (auction.currentIndex < auction.playerPoolIds.length) {
-    const nextId = auction.playerPoolIds[auction.currentIndex];
-    const nextPlayer = await Player.findOne({ playerId: nextId }).lean();
-    const openingSecs = [5, 10, 15, 20].includes(tournament.auctionOpeningTimerSeconds)
-      ? tournament.auctionOpeningTimerSeconds
-      : 10;
-    const maxBase = Math.max(0.5, Number(tournament.auctionMaxBasePrice) || 2);
-    const cappedBase = Math.min(Number(nextPlayer?.basePrice || 2), maxBase);
-    auction.currentPlayerId = nextId;
-    auction.currentBid = Number(cappedBase.toFixed(2));
-    auction.timerEndsAt = new Date(Date.now() + openingSecs * 1000);
-    await auction.save();
-    if (io) scheduleAutoSell(io, code, openingSecs);
-  } else {
-    auction.currentPlayerId = null;
-    auction.status = 'completed';
-    await auction.save();
-  }
+    if (currentPlayer) {
+      if (auction.highestBidderId) {
+        const winner = await TournamentParticipant.findOne({ roomCode: code, participantId: auction.highestBidderId });
+        const team = await FantasyTeam.findOne({ roomCode: code, participantId: auction.highestBidderId });
+        if (winner && team) {
+          winner.remainingBudget = Number((winner.remainingBudget - auction.currentBid).toFixed(2));
+          await winner.save();
 
-  if (io) {
-    const state = await getRoomState(code);
-    if (state) io.to(code).emit('room:update', state);
-    if (soldEvent) io.to(code).emit('auction:lotClosed', soldEvent);
-  }
+          team.players.push(buildSquadEntry(currentPlayer, tournament.ratingMode, auction.currentBid, team.players.length + 1));
+          if (!team.captainId) team.captainId = currentPlayer.playerId;
+          else if (!team.viceCaptainId && team.captainId !== currentPlayer.playerId) team.viceCaptainId = currentPlayer.playerId;
 
-  return auction;
+          const validation = validateFantasyTeam({
+            players: team.players,
+            captainId: team.captainId,
+            viceCaptainId: team.viceCaptainId,
+          });
+          team.isValid = validation.isValid;
+          team.validationErrors = validation.errors;
+          await team.save();
+        }
+        soldEvent = {
+          playerId: currentPlayer.playerId,
+          playerName: currentPlayer.name,
+          role: currentPlayer.role,
+          winnerParticipantId: auction.highestBidderId,
+          winnerName: auction.highestBidderName,
+          winnerTeamName: winner?.teamName || '',
+          amount: auction.currentBid,
+          status: 'sold',
+        };
+        auction.soldHistory.unshift(soldEvent);
+        systemText = `SOLD! ${currentPlayer.name} → ${winner?.teamName || auction.highestBidderName} for ₹${auction.currentBid.toFixed(2)} Cr`;
+      } else {
+        soldEvent = {
+          playerId: currentPlayer.playerId,
+          playerName: currentPlayer.name,
+          role: currentPlayer.role,
+          status: 'unsold',
+          amount: 0,
+        };
+        auction.soldHistory.unshift(soldEvent);
+        systemText = `UNSOLD: ${currentPlayer.name}`;
+      }
+    }
+
+    if (systemText) {
+      const sysMsg = {
+        id: uuidv4(),
+        participantId: 'system',
+        displayName: 'Auctioneer',
+        teamName: '',
+        kind: 'system',
+        content: systemText,
+        timestamp: new Date(),
+      };
+      auction.chatMessages.push(sysMsg);
+      if (auction.chatMessages.length > 80) auction.chatMessages = auction.chatMessages.slice(-80);
+      if (io) io.to(code).emit('auction:chat:message', sysMsg);
+    }
+
+    // Advance to next player
+    auction.currentIndex += 1;
+    auction.bidHistory = [];
+    auction.highestBidderId = null;
+    auction.highestBidderName = null;
+    auction.timerEndsAt = null;
+
+    if (auction.currentIndex < auction.playerPoolIds.length) {
+      const nextId = auction.playerPoolIds[auction.currentIndex];
+      const nextPlayer = await Player.findOne({ playerId: nextId }).lean();
+      const openingSecs = [5, 10, 15, 20].includes(tournament.auctionOpeningTimerSeconds)
+        ? tournament.auctionOpeningTimerSeconds
+        : 10;
+      const maxBase = Math.max(0.5, Number(tournament.auctionMaxBasePrice) || 2);
+      const cappedBase = Math.min(Number(nextPlayer?.basePrice || 2), maxBase);
+      const nextEndsMs = Date.now() + openingSecs * 1000;
+      auction.currentPlayerId = nextId;
+      auction.currentBid = Number(cappedBase.toFixed(2));
+      auction.timerEndsAt = new Date(nextEndsMs);
+      await auction.save();
+      if (io) scheduleAutoSell(io, code, openingSecs, nextId, nextEndsMs);
+    } else {
+      auction.currentPlayerId = null;
+      auction.status = 'completed';
+      await auction.save();
+    }
+
+    if (io) {
+      const state = await getRoomState(code);
+      if (state) io.to(code).emit('room:update', state);
+      if (soldEvent) io.to(code).emit('auction:lotClosed', soldEvent);
+    }
+
+    return auction;
+  });
 }
 
-function scheduleAutoSell(io, roomCode, seconds) {
+function scheduleAutoSell(io, roomCode, seconds, expectedPlayerId = null, expectedEndsAtMs = null) {
   const code = cleanCode(roomCode);
   clearAuctionTimer(code);
   const handle = setTimeout(() => {
-    finalizeAuctionLot(io, code).catch((err) => console.error('[AuctionTimer]', err.message));
-  }, seconds * 1000);
+    finalizeAuctionLot(io, code, expectedPlayerId, expectedEndsAtMs).catch((err) =>
+      console.error('[AuctionTimer]', err.message)
+    );
+  }, Math.max(100, seconds * 1000));
   auctionTimers.set(code, handle);
 }
 
@@ -532,10 +547,11 @@ router.put('/:roomCode/settings', async (req, res) => {
           ? tournament.auctionOpeningTimerSeconds
           : tournament.auctionTimerSeconds;
         if (auction.status === 'live') {
-          auction.timerEndsAt = new Date(Date.now() + nextSecs * 1000);
+          const nextEndsMs = Date.now() + nextSecs * 1000;
+          auction.timerEndsAt = new Date(nextEndsMs);
           auction.remainingTimeMs = 0;
           await auction.save();
-          if (io) scheduleAutoSell(io, roomCode, nextSecs);
+          if (io) scheduleAutoSell(io, roomCode, nextSecs, auction.currentPlayerId, nextEndsMs);
         } else {
           auction.remainingTimeMs = nextSecs * 1000;
           auction.timerEndsAt = null;
@@ -611,6 +627,7 @@ router.post('/:roomCode/start-selection', async (req, res) => {
         : 10;
       const maxBase = Math.max(0.5, Number(tournament.auctionMaxBasePrice) || 2);
       const initialBase = Number(Math.min(firstPlayer?.basePrice || 2, maxBase).toFixed(2));
+      const initialEndsMs = firstPlayer ? Date.now() + openingSecs * 1000 : null;
       await Auction.updateOne(
         { roomCode },
         {
@@ -624,7 +641,7 @@ router.post('/:roomCode/start-selection', async (req, res) => {
             currentBid: initialBase,
             highestBidderId: null,
             highestBidderName: null,
-            timerEndsAt: firstPlayer ? new Date(Date.now() + openingSecs * 1000) : null,
+            timerEndsAt: initialEndsMs ? new Date(initialEndsMs) : null,
             bidHistory: [],
             soldHistory: [],
             chatMessages: [],
@@ -633,7 +650,7 @@ router.post('/:roomCode/start-selection', async (req, res) => {
         { upsert: true }
       );
       if (firstPlayer) {
-        scheduleAutoSell(req.app.get('io'), roomCode, openingSecs);
+        scheduleAutoSell(req.app.get('io'), roomCode, openingSecs, firstPlayer.playerId, initialEndsMs);
       }
     }
 
@@ -804,10 +821,11 @@ router.post('/:roomCode/auction/bid', async (req, res) => {
       }
 
       const timerSeconds = tournament.auctionTimerSeconds === 5 ? 5 : 10;
+      const nextEndsMs = Date.now() + timerSeconds * 1000;
       auction.currentBid = bidAmount;
       auction.highestBidderId = participantId;
       auction.highestBidderName = participant.displayName;
-      auction.timerEndsAt = new Date(Date.now() + timerSeconds * 1000);
+      auction.timerEndsAt = new Date(nextEndsMs);
       auction.bidHistory.unshift({
         participantId,
         displayName: participant.displayName,
@@ -818,7 +836,7 @@ router.post('/:roomCode/auction/bid', async (req, res) => {
       await auction.save();
 
       const io = req.app.get('io');
-      scheduleAutoSell(io, roomCode, timerSeconds);
+      scheduleAutoSell(io, roomCode, timerSeconds, auction.currentPlayerId, nextEndsMs);
       await emitRoomUpdate(req, roomCode);
       return { status: 200, data: { auction, timerSeconds, increment, bidAmount } };
     });
@@ -1118,8 +1136,9 @@ router.post('/:roomCode/auction/resume', async (req, res) => {
       : tournament.auctionOpeningTimerSeconds;
     const remMs = auction.remainingTimeMs > 0 ? auction.remainingTimeMs : (fallbackSecs || 10) * 1000;
 
+    const resumeEndsMs = Date.now() + remMs;
     auction.status = 'live';
-    auction.timerEndsAt = new Date(Date.now() + remMs);
+    auction.timerEndsAt = new Date(resumeEndsMs);
     auction.remainingTimeMs = 0;
 
     const sysMsg = {
@@ -1138,7 +1157,7 @@ router.post('/:roomCode/auction/resume', async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       io.to(roomCode).emit('auction:chat:message', sysMsg);
-      scheduleAutoSell(io, roomCode, remMs / 1000);
+      scheduleAutoSell(io, roomCode, remMs / 1000, auction.currentPlayerId, resumeEndsMs);
     }
     await emitRoomUpdate(req, roomCode);
     res.json({ auction });

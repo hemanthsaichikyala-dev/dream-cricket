@@ -100,6 +100,13 @@ export function AuctionDraftPage() {
     };
   }, []);
 
+  // Clear any previous SOLD/UNSOLD stamp the instant a new bid lands
+  useEffect(() => {
+    if (state?.auction?.highestBidderId && lotClosedBanner) {
+      setLotClosedBanner(null);
+    }
+  }, [state?.auction?.highestBidderId, state?.auction?.currentPlayerId, lotClosedBanner]);
+
   // Trigger clean bid animation whenever a new bid lands
   useEffect(() => {
     const a = state?.auction;
@@ -409,9 +416,9 @@ export function AuctionDraftPage() {
                   : 'border-slate-200/90 dark:border-zinc-800'
               }`}
             >
-              {/* SOLD! / UNSOLD Lively Gavel Stamp Overlay */}
-              {lotClosedBanner && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/92 dark:bg-zinc-950/92 backdrop-blur-md p-6 text-center gap-3 overflow-hidden">
+              {/* SOLD! / UNSOLD Lively Gavel Stamp Overlay (pointer-events-none so it never blocks clicking!) */}
+              {lotClosedBanner && !auction.highestBidderId && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/92 dark:bg-zinc-950/92 backdrop-blur-md p-6 text-center gap-3 overflow-hidden">
                   {lotClosedBanner.status === 'sold' && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
                       {[
