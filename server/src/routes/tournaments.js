@@ -812,6 +812,11 @@ router.post('/:roomCode/auction/bid', async (req, res) => {
         return { status: 400, error: 'Overseas squad limit reached (max 8 overseas in a 24-player squad).' };
       }
 
+      // Prevent bidding against yourself: must wait for another participant to outbid you
+      if (auction.highestBidderId && auction.highestBidderId === participantId) {
+        return { status: 400, error: 'You are already the highest bidder. Wait for another team to outbid you.' };
+      }
+
       // Always calculate the next bid on the backend so rapid back-to-back taps never collide
       const increment = auction.highestBidderId ? getBidIncrement(auction.currentBid) : 0;
       const bidAmount = Number((auction.currentBid + increment).toFixed(2));

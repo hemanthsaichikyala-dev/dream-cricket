@@ -628,11 +628,13 @@ export function AuctionDraftPage() {
                     <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                       <button
                         onClick={placeBid}
-                        disabled={isPaused}
+                        disabled={isPaused || isLeading}
                         className="btn-primary py-3 sm:py-2.5 px-5 text-sm font-bold w-full sm:w-auto active:scale-95 transition-transform"
                       >
                         {isPaused
                           ? 'Paused'
+                          : isLeading
+                          ? "You're Highest Bidder"
                           : auction.highestBidderId
                           ? `Bid ${incLabel} (${formatPrice(minBid)})`
                           : `Open (${formatPrice(minBid)})`}
