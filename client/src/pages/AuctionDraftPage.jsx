@@ -19,10 +19,12 @@ import {
   Sun,
   ArrowLeftRight,
   ListOrdered,
+  Trash2,
 } from 'lucide-react';
 import { useRoom } from '../hooks/useRoom.js';
 import { useTheme } from '../lib/theme.jsx';
 import { api } from '../lib/api.js';
+import { clearRoomSession } from '../lib/session.js';
 import { getSocket } from '../lib/socket.js';
 import { formatPrice, getBidIncrement, getBidIncrementLabel } from '../lib/iplTeams.js';
 import { IplTeamLogo } from '../components/IplTeamLogo.jsx';
@@ -31,7 +33,7 @@ import { AuctionSpotlightCard } from '../components/AuctionSpotlightCard.jsx';
 import { TeamCompositionBar } from '../components/TeamCompositionBar.jsx';
 import { GiphyStickerPicker, CRICKET_STICKERS } from '../components/GiphyStickerPicker.jsx';
 import { TradeDeskPanel } from '../components/TradeDeskPanel.jsx';
-import { ErrorBanner, LoadingSpinner } from '../components/UIStates.jsx';
+import { ErrorBanner, LoadingSpinner, EmptyState } from '../components/UIStates.jsx';
 
 const QUICK_EMOJIS = ['🔥', '🏏', '😂', '👏', '😱', '💰', '⚡', '👑'];
 
@@ -39,11 +41,12 @@ export function AuctionDraftPage() {
   const { roomCode } = useParams();
   const navigate = useNavigate();
   const { dark, toggleTheme } = useTheme();
-  const { state, loading, error, setError, me, myTeam, isHost, session } = useRoom(roomCode);
+  const { state, loading, error, setError, disbandedMessage, me, myTeam, isHost, session } = useRoom(roomCode);
   const [players, setPlayers] = useState([]);
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDisband, setConfirmDisband] = useState(false);
 
   // Live countdown timer state
   const [timeLeftMs, setTimeLeftMs] = useState(0);
@@ -146,7 +149,31 @@ export function AuctionDraftPage() {
   }, [state?.auction?.timerEndsAt, state?.auction?.status, state?.auction?.remainingTimeMs]);
 
   if (loading) return <LoadingSpinner label="Entering auction/draft room..." />;
+  if (disbandedMessage) {
+    return (
+      <EmptyState
+        title="Room Disbanded"
+        description={disbandedMessage}
+        action={<Link to="/" className="btn-primary">Back to Home</Link>}
+      />
+    );
+  }
   if (!state) return <ErrorBanner message={error || 'Room not found.'} />;
+
+  const handleDisband = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.disbandRoom(state.tournament.roomCode, session.participantId);
+      clearRoomSession();
+      navigate('/');
+    } catch (err) {
+      setError(err.message);
+      setConfirmDisband(false);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const { tournament, participants, teams, auction } = state;
   const takenIds = new Set(teams.flatMap((t) => t.players.map((p) => p.playerId)));
@@ -311,9 +338,18 @@ export function AuctionDraftPage() {
               My Team
             </Link>
             {isHost && (
-              <button onClick={handleStartLeague} disabled={busy} className="btn-primary text-xs">
-                Start League <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <>
+                <button onClick={handleStartLeague} disabled={busy} className="btn-primary text-xs">
+                  Start League <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setConfirmDisband(true)}
+                  disabled={busy}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 font-semibold px-3 py-2 text-xs transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Disband
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -988,6 +1024,34 @@ export function AuctionDraftPage() {
             )}
           </div>
         </div>
+
+        {/* Disband Confirmation Modal */}
+        {confirmDisband && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="card p-6 max-w-sm w-full space-y-4 shadow-xl">
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold">Disband Room?</h3>
+                <p className="text-sm text-slate-600 dark:text-zinc-400">
+                  This will permanently close room <span className="font-mono font-semibold">{tournament.roomCode}</span>,
+                  stop the live auction, remove all teams, and disconnect all participants.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setConfirmDisband(false)} disabled={busy} className="btn-secondary">
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDisband}
+                  disabled={busy}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2 text-sm"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {busy ? 'Disbanding...' : 'Yes, Disband'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
